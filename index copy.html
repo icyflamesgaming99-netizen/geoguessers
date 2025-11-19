@@ -1,0 +1,147 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>USA Map Quiz — Play Now</title>
+<style>
+  :root{--accent:#1f77b4}
+  body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial; margin:0; padding:24px; background:#f6f8fb; color:#0b1220}
+  .wrap{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 340px;gap:20px}
+  .card{background:#fff;padding:16px;border-radius:10px;box-shadow:0 6px 18px rgba(9,20,40,0.06)}
+  header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  h1{font-size:20px;margin:0}
+  svg{width:100%;height:auto;display:block}
+  .state{fill:#dbeafe;stroke:#9bbff0;cursor:pointer;transition:all .12s}
+  .state:hover{transform:scale(1.01)}
+  .state.correct{fill:#b7f5c0;stroke:#55b05a}
+  .state.wrong{fill:#ffdcdc;stroke:#e06161}
+  .state.target{fill:#ffd66b;stroke:#f0a500}
+  button{background:var(--accent);color:#fff;border:0;padding:8px 10px;border-radius:8px;cursor:pointer}
+  .muted{color:#6b7280;font-size:13px}
+  @media (max-width:900px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="card">
+    <h1>USA Map Quiz — Click the highlighted state</h1>
+    <div id="score">Score: 0 / 0</div>
+  </header>
+
+  <main class="card">
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <button id="nextBtn">Next</button>
+      <button id="restartBtn" style="background:#e6eef8;color:var(--accent)">Restart</button>
+      <div class="muted" style="margin-left:auto">Map source: Wikimedia Commons (CC0)</div>
+    </div>
+
+    <div id="prompt" style="font-weight:700;margin-bottom:12px">Loading map…</div>
+
+    <!-- Embed public-domain 50-state SVG from Wikimedia Commons. If you want the SVG local, download and save as us-map.svg in this folder and change data attribute to "us-map.svg". -->
+    <object id="svgObj" data="https://upload.wikimedia.org/wikipedia/commons/1/1a/Blank_US_Map_%28states_only%29.svg" type="image/svg+xml" style="width:100%;height:650px;border-radius:8px;background:#fff"></object>
+
+  </main>
+
+  <aside class="card">
+    <h3 style="margin-top:0">Progress</h3>
+    <div id="progressText">Answered: 0 | Correct: 0</div>
+    <h3>Last Guess</h3>
+    <div id="lastGuess">—</div>
+    <hr/>
+    <div class="muted">If the embedded map does not load on GitHub Pages, download the SVG from Wikimedia Commons and save it as <code>us-map.svg</code> in this folder, then edit <code>index.html</code> to point the &lt;object&gt; at <code>us-map.svg</code>.</div>
+  </aside>
+</div>
+
+<script>
+const svgObj = document.getElementById('svgObj');
+const scoreEl = document.getElementById('score');
+const promptEl = document.getElementById('prompt');
+const lastGuessEl = document.getElementById('lastGuess');
+const progressText = document.getElementById('progressText');
+const nextBtn = document.getElementById('nextBtn');
+const restartBtn = document.getElementById('restartBtn');
+
+let STATES = [];
+let target = null;
+let stats = {asked:0, correct:0};
+
+function initMap() {
+  const svgDoc = svgObj.contentDocument;
+  if(!svgDoc){
+    promptEl.textContent = 'SVG failed to load — see README for offline instructions.';
+    return;
+  }
+  // gather clickable elements with 2-letter ids (state codes)
+  const elems = svgDoc.querySelectorAll('[id]');
+  STATES = [];
+  elems.forEach(el => {
+    const id = el.id.trim();
+    if(id.length === 2 || id === 'DC') {
+      el.classList.add('state');
+      el.style.pointerEvents = 'auto';
+      el.addEventListener('click', () => onStateClick(el));
+      // try to find a readable name (some SVGs include title element)
+      let title = '';
+      const t = el.querySelector('title');
+      if(t) title = t.textContent;
+      STATES.push({code:id, name: title || id});
+    }
+  });
+
+  if(STATES.length === 0){
+    // fallback to paths
+    svgDoc.querySelectorAll('path').forEach(p=>{ if(p.id){ p.classList.add('state'); p.addEventListener('click', ()=>onStateClick(p)); STATES.push({code:p.id,name:p.id}); } });
+  }
+
+  next();
+}
+
+function pickRandom(){ return STATES[Math.floor(Math.random()*STATES.length)]; }
+
+function clearHighlights(){
+  const svgDoc = svgObj.contentDocument;
+  if(!svgDoc) return;
+  svgDoc.querySelectorAll('.state').forEach(s => s.classList.remove('correct','wrong','target'));
+}
+
+function updateUI(){
+  scoreEl.textContent = `Score: ${stats.correct} / ${stats.asked}`;
+  progressText.textContent = `Answered: ${stats.asked} | Correct: ${stats.correct}`;
+}
+
+function next(){
+  if(STATES.length === 0){ promptEl.textContent = 'No states found in SVG.'; return; }
+  clearHighlights();
+  target = pickRandom();
+  stats.asked++;
+  const el = svgObj.contentDocument.getElementById(target.code);
+  if(el) el.classList.add('target');
+  promptEl.textContent = `Click: ${target.name} (${target.code})`;
+  updateUI();
+}
+
+function onStateClick(el){
+  if(!target) return;
+  const code = el.id;
+  if(code === target.code){
+    el.classList.add('correct');
+    lastGuessEl.textContent = `Correct — ${target.name} (${code})`;
+    stats.correct++;
+  } else {
+    el.classList.add('wrong');
+    const correctEl = svgObj.contentDocument.getElementById(target.code);
+    if(correctEl) correctEl.classList.add('correct');
+    lastGuessEl.textContent = `Wrong — you clicked ${code}. Correct was ${target.name} (${target.code}).`;
+  }
+  updateUI();
+  setTimeout(next, 900);
+}
+
+svgObj.addEventListener('load', initMap);
+nextBtn.addEventListener('click', next);
+restartBtn.addEventListener('click', ()=>{ stats={asked:0,correct:0}; next(); });
+</script>
+</body>
+</html>
